@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "lookEnabled": { "type": "boolean", "default": true },
+    "exposureEnabled": { "type": "boolean", "default": true },
+    "exposureMode": { "type": "integer", "minimum": 0, "maximum": 3, "default": 1 },
+    "godrays": { "type": "boolean", "default": true },
+    "bloom": { "type": "boolean", "default": true },
+    "fog": { "type": "boolean", "default": true },
+    "intensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 0.85 },
+    "threshold": { "type": "number", "minimum": 0.5, "maximum": 0.99, "default": 0.82 },
+    "fogDensity": { "type": "number", "minimum": 0, "maximum": 0.75, "default": 0.12 }
+  }
+}
