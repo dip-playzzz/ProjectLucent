@@ -10,14 +10,17 @@ Cinematic, customisable visual module for Minecraft Bedrock 1.26.71 Android ARM6
 ## Requirements
 - Android ARM64 (`arm64-v8a`), GLES3 renderer, LeviLauncher with Preloader native-mod support.
 - Minecraft Bedrock 1.26.71. The supplied 1.26.71 binary BuildID is `fe42af0577971740c92ff18cd32978ef4287d824`.
+- Android NDK r28c, CMake 3.22+, Ninja, and the Preloader Android **0.2.3 source checkout**.
 
 ## Build
-Set `ANDROID_NDK_HOME` (NDK r28c) and `PRELOADER_LIB` (matching ARM64 `libpreloader.so`), then:
+Set `ANDROID_NDK_HOME` to NDK r28c and `PRELOADER_ANDROID_ROOT` to the Preloader 0.2.3 source directory, then:
+
 ```bash
 bash build.sh
 python3 scripts/package.py dist
 ```
-Outputs `dist/Lucent.levipack` and `dist/Lucent.mcmod`.
+
+CMake builds and links the pinned Preloader source itself; a precompiled `libpreloader.so` is not required. Outputs are `dist/Lucent.levipack` and `dist/Lucent.mcmod`.
 
 ## Install
 Import `Lucent.levipack` in LeviLauncher, enable both Lucent modules, restart the game with a GLES3 renderer. Tune values in the in-game mod menu; settings persist to `config/config.json`.
