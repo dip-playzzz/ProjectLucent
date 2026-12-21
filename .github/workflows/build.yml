@@ -1,16 +1,10 @@
 name: Lucent Android Build
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
-    inputs:
-      preloader_url:
-        description: HTTPS URL of the matching ARM64 libpreloader.so
-        required: true
-        type: string
-      preloader_sha256:
-        description: SHA-256 checksum of libpreloader.so
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -20,30 +14,26 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout
+      - name: Checkout Lucent
         uses: actions/checkout@v4
 
-      - name: Install dependencies
+      - name: Checkout Preloader 0.2.3
+        uses: actions/checkout@v4
+        with:
+          repository: LiteLDev/preloader-android
+          ref: 0.2.3
+          path: preloader-android
+
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils python3
+          sudo apt-get install -y ninja-build binutils python3
 
       - name: Set up Android NDK
         uses: nttld/setup-ndk@v1
         id: ndk
         with:
           ndk-version: r28c
-
-      - name: Download and verify Preloader
-        env:
-          URL: ${{ inputs.preloader_url }}
-          SHA256: ${{ inputs.preloader_sha256 }}
-        run: |
-          mkdir -p dependencies
-          curl --fail --location --proto '=https' --tlsv1.2 \
-            "$URL" -o dependencies/libpreloader.so
-          echo "$SHA256  dependencies/libpreloader.so" | sha256sum -c -
-          file dependencies/libpreloader.so
 
       - name: Configure
         run: |
@@ -52,13 +42,22 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-28 \
-            -DPRELOADER_LIB="$GITHUB_WORKSPACE/dependencies/libpreloader.so"
+            -DPRELOADER_ANDROID_ROOT="$GITHUB_WORKSPACE/preloader-android"
 
       - name: Build
         run: cmake --build build --parallel 2
 
-      - name: Package and verify
+      - name: Verify native library
         run: |
+          test -f build/liblucent.so
+          file build/liblucent.so
+          readelf -h build/liblucent.so
+          readelf -d build/liblucent.so
+          readelf --dyn-syms -W build/liblucent.so | grep PLGetModRegistration
+
+      - name: Package
+        run: |
+          mkdir -p dist
           python3 scripts/package.py dist
           ls -lh dist/
           sha256sum dist/*
