@@ -40,18 +40,18 @@ static void changeSetting(std::string_view,std::string_view key,std::string_view
  config=next;menuDirty.store(true,std::memory_order_release);log("Lucent settings updated");
 }
 static void registerMenus(const std::string& owner){
- Config snapshot;{std::lock_guard guard(configMutex);snapshot=config;}Config defaults{};
+ Config snapshot;{std::lock_guard guard(configMutex);snapshot=config;}
  if(!lookRegistered){
   pl::modmenu::ModuleInfo m;m.moduleId=std::string(LookModule);m.modId=owner;m.displayName="Lucent - Look";m.description="Sun/moon rays, bloom, fog, tint and color grading";m.defaultEnabled=snapshot.lookEnabled;m.hideInHudEditor=true;m.configs=lookEntries(snapshot);
   m.onToggle=[](std::string_view id,bool state){if(id==LookModule)changeSetting(id,"lookEnabled",state?"true":"false");};
   m.onConfigChanged=[](std::string_view id,std::string_view key,std::string_view value){changeSetting(id,key,value);};
-  lookRegistered=pl::modmenu::registerModule(m);if(lookRegistered)pl::modmenu::setConfigSchemaJson(LookModule,schema(std::string(LookModule),"Lucent Look",lookEntries(snapshot),lookEntries(defaults)));
+  lookRegistered=pl::modmenu::registerModule(m);
  }
  if(!exposureRegistered){
   pl::modmenu::ModuleInfo m;m.moduleId=std::string(ExposureModule);m.modId=owner;m.displayName="Lucent - Exposure";m.description="Separate auto-exposure module with adaptation controls";m.defaultEnabled=snapshot.exposureEnabled;m.hideInHudEditor=true;m.configs=exposureEntries(snapshot);
   m.onToggle=[](std::string_view id,bool state){if(id==ExposureModule)changeSetting(id,"exposureEnabled",state?"true":"false");};
   m.onConfigChanged=[](std::string_view id,std::string_view key,std::string_view value){changeSetting(id,key,value);};
-  exposureRegistered=pl::modmenu::registerModule(m);if(exposureRegistered)pl::modmenu::setConfigSchemaJson(ExposureModule,schema(std::string(ExposureModule),"Lucent Exposure",exposureEntries(snapshot),exposureEntries(defaults)));
+  exposureRegistered=pl::modmenu::registerModule(m);
  }
 }
 static EGLBoolean swap(EGLDisplay display,EGLSurface surface){
@@ -61,7 +61,7 @@ static EGLBoolean swap(EGLDisplay display,EGLSurface surface){
   if(!enabled.load(std::memory_order_acquire)){renderer.clearCurrent();}
   else if(display!=EGL_NO_DISPLAY&&surface!=EGL_NO_SURFACE&&eglGetCurrentContext()!=EGL_NO_CONTEXT&&eglGetCurrentDisplay()==display&&eglGetCurrentSurface(EGL_DRAW)==surface){
    bool refresh=menuDirty.exchange(false,std::memory_order_acq_rel);Config snapshot;{std::lock_guard configGuard(configMutex);auto now=Clock::now();if(now>=nextRead){Config next=config;if(readConfig(configPath,next)&&configJson(next)!=configJson(config)){config=next;refresh=true;}nextRead=now+std::chrono::milliseconds(500);}snapshot=config;}
-   if(refresh){if(lookRegistered){pl::modmenu::setModuleEnabled(LookModule,snapshot.lookEnabled);pl::modmenu::setConfigSchemaJson(LookModule,schema(std::string(LookModule),"Lucent Look",lookEntries(snapshot),lookEntries(Config{})));}if(exposureRegistered){pl::modmenu::setModuleEnabled(ExposureModule,snapshot.exposureEnabled);pl::modmenu::setConfigSchemaJson(ExposureModule,schema(std::string(ExposureModule),"Lucent Exposure",exposureEntries(snapshot),exposureEntries(Config{})));}}
+   if(refresh){if(lookRegistered){pl::modmenu::setModuleEnabled(LookModule,snapshot.lookEnabled);}if(exposureRegistered){pl::modmenu::setModuleEnabled(ExposureModule,snapshot.exposureEnabled);}}
    switchesEma=switchesEma*.9f+float(switches)*.1f;switchesEmaMax=std::max(switchesEmaMax,switchesEma);noHookFrames=switches==0?noHookFrames+1:0;
    bool world=gameLike();
    int w=0,h=0;if(eglQuerySurface(display,surface,EGL_WIDTH,&w)&&eglQuerySurface(display,surface,EGL_HEIGHT,&h)&&w>0&&h>0&&(snapshot.lookEnabled||snapshot.exposureEnabled)&&(snapshot.exposureMode==2||world||switches==0||noHookFrames>180)){
@@ -86,7 +86,7 @@ public:
   }catch(const std::exception& e){__android_log_print(ANDROID_LOG_ERROR,"Lucent","enable: %s",e.what());return false;}
  }
  bool disable(pl::mod::ModContext&){enabled.store(false,std::memory_order_release);gamehooks::remove();{std::lock_guard guard(rendererMutex);renderer.clearCurrent();}return true;}
- bool unload(pl::mod::ModContext& c){disable(c);if(lookRegistered){pl::modmenu::clearConfigSchema(LookModule);pl::modmenu::unregisterModule(LookModule);lookRegistered=false;}if(exposureRegistered){pl::modmenu::clearConfigSchema(ExposureModule);pl::modmenu::unregisterModule(ExposureModule);exposureRegistered=false;}if(swapTarget){pl::memory::unhook(swapTarget,reinterpret_cast<void*>(swap));swapTarget=nullptr;swapOriginal=nullptr;hooked.store(false,std::memory_order_release);}return true;}
+ bool unload(pl::mod::ModContext& c){disable(c);if(lookRegistered){pl::modmenu::unregisterModule(LookModule);lookRegistered=false;}if(exposureRegistered){pl::modmenu::unregisterModule(ExposureModule);exposureRegistered=false;}if(swapTarget){pl::memory::unhook(swapTarget,reinterpret_cast<void*>(swap));swapTarget=nullptr;swapOriginal=nullptr;hooked.store(false,std::memory_order_release);}return true;}
 };
 static Mod instance;
 }

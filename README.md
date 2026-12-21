@@ -26,6 +26,7 @@ Import `Lucent.levipack` in LeviLauncher, enable both Lucent modules, restart th
 - Fog is a screen-space color blend, not true world fog with depth-aware scattering for all blocks.
 - Sun/moon rays are screen-space approximations, not true world-space volumetric rays; opaque depth-writing objects can extinguish rays where depth is exposed.
 - Game hooks stay inert until a signature is verified for the exact game build.
+- The pinned Preloader Android 0.2.3 Mod Menu API has no V2 schema/current-value refresh; module toggles and ordinary config entries work through that release's public API, and Lucent's own `config/config.json` persistence is unchanged.
 
 ## Credits
 GPL-3.0. GodRays logic by TheRealBatu (used with permission); Auto-Exposure by Electrocharge; GL hooking approach from Custom Buffers by chr (chromehaert), MIT. See `NOTICES.md`. Author: dip-playzzz.

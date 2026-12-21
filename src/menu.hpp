@@ -32,7 +32,7 @@ inline std::vector<pl::modmenu::ConfigEntry> lookEntries(const Config& c){
   {"contrast","Contrast",T::SliderFloat,std::to_string(c.contrast),"0.5","2","lookEnabled"},
   {"saturation","Saturation",T::SliderFloat,std::to_string(c.saturation),"0","2","lookEnabled"},
   {"temperature","Temperature",T::SliderFloat,std::to_string(c.temperature),"-1","1","lookEnabled"},
-  {"resetDefaults","Reset look defaults",T::Button,"true","","",""},
+  {"resetDefaults","Reset look defaults (toggle on)",T::Toggle,"false","","",""},
  };
 }
 inline std::vector<pl::modmenu::ConfigEntry> exposureEntries(const Config& c){
@@ -50,14 +50,7 @@ inline std::vector<pl::modmenu::ConfigEntry> exposureEntries(const Config& c){
   {"metering","Center metering",T::SliderFloat,std::to_string(c.metering),"0","1","exposureEnabled"},
   {"highlightRoll","Highlight roll-off",T::SliderFloat,std::to_string(c.highlightRoll),"0","1","exposureEnabled"},
   {"worldMin","In-game detection threshold (0 = auto)",T::SliderInt,std::to_string(c.worldMin),"0","400","exposureEnabled"},
-  {"resetDefaults","Reset exposure defaults",T::Button,"true","","",""},
+  {"resetDefaults","Reset exposure defaults (toggle on)",T::Toggle,"false","","",""},
  };
-}
-inline std::string schema(const std::string&,const std::string& title,const std::vector<pl::modmenu::ConfigEntry>& cur,const std::vector<pl::modmenu::ConfigEntry>& defs){
- std::string s=R"({"version":2,"default_category":"rendering","categories":[{"id":"rendering","title":")"+title+R"(","description":"Lucent visual tuning"}],"nodes":[)";
- for(size_t i=0;i<cur.size();++i){const auto& e=cur[i];if(i)s+=',';using T=pl::modmenu::ConfigType;const char* type=e.type==T::Toggle?"toggle":e.type==T::Button?"button":e.type==T::SliderInt?"slider_int":"slider_float";
-  s+="{\"id\":\""+e.key+"\",\"key\":\""+e.key+"\",\"category\":\"rendering\",\"title\":\""+e.displayName+"\",\"type\":\""+type+"\",\"default_value\":\""+defs[i].defaultValue+"\",\"current_value\":\""+e.defaultValue+"\",\"min_value\":\""+e.minValue+"\",\"max_value\":\""+e.maxValue+"\",\"step\":\""+(e.type==T::SliderInt?"1":e.key=="decay"||e.key=="adaptationUp"||e.key=="adaptationDown"?"0.01":"0.01")+"\",\"action_value\":\"true\"}";
- }
- return s+"]}";
 }
 }
