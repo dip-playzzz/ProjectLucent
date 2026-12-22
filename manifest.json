@@ -5,5 +5,8 @@
   "description": "Customisable sun/moon rays, bloom, fog, sky tint, color grading and an optional auto-exposure module.",
   "version": "1.0.5",
   "entry": "liblucent.so",
-  "minecraft_versions": ["1.26.71"]
+  "minecraft_versions": [
+    "1.26.71",
+    "26.71"
+  ]
 }
