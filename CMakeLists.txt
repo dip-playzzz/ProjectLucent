@@ -1,21 +1,31 @@
 cmake_minimum_required(VERSION 3.22)
-project(Lucent VERSION 1.0.0 LANGUAGES CXX)
+project(Lucent VERSION 1.0.4 LANGUAGES CXX)
 
 if(NOT ANDROID OR NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
-  message(FATAL_ERROR "Use Android NDK r28c with ABI arm64-v8a")
+  message(FATAL_ERROR "Use Android NDK r28c, arm64-v8a")
 endif()
 
-set(PRELOADER_ANDROID_ROOT "" CACHE PATH "Path to LiteLDev/preloader-android 0.2.3")
-if(NOT EXISTS "${PRELOADER_ANDROID_ROOT}/CMakeLists.txt" OR
-   NOT EXISTS "${PRELOADER_ANDROID_ROOT}/include/pl/Mod.hpp" OR
-   NOT EXISTS "${PRELOADER_ANDROID_ROOT}/include/pl/ModMenu.hpp")
-  message(FATAL_ERROR
-    "Set PRELOADER_ANDROID_ROOT to a Preloader Android 0.2.3 source checkout")
+set(PRELOADER_LIB "" CACHE FILEPATH "Path to matching ARM64 libpreloader.so")
+set(PRELOADER_ANDROID_ROOT "" CACHE PATH "Path to Preloader Android root/build containing libpreloader.so")
+
+set(_lucent_preloader "")
+if(PRELOADER_LIB AND EXISTS "${PRELOADER_LIB}")
+  set(_lucent_preloader "${PRELOADER_LIB}")
+elseif(PRELOADER_ANDROID_ROOT)
+  find_library(_lucent_preloader
+    NAMES preloader
+    PATHS
+      "${PRELOADER_ANDROID_ROOT}"
+      "${PRELOADER_ANDROID_ROOT}/build"
+      "${PRELOADER_ANDROID_ROOT}/lib"
+      "${PRELOADER_ANDROID_ROOT}/lib/arm64-v8a"
+      "${PRELOADER_ANDROID_ROOT}/build/intermediates/stripped_native_libs/release/out/lib/arm64-v8a"
+    NO_DEFAULT_PATH
+  )
 endif()
 
-# Build the exact pinned Preloader source as part of this Android build.
-if(NOT TARGET preloader)
-  add_subdirectory("${PRELOADER_ANDROID_ROOT}" "${CMAKE_BINARY_DIR}/_preloader_android")
+if(NOT _lucent_preloader OR NOT EXISTS "${_lucent_preloader}")
+  message(FATAL_ERROR "Set PRELOADER_ANDROID_ROOT (preferred, contains libpreloader.so) or PRELOADER_LIB to matching ARM64 libpreloader.so")
 endif()
 
 add_library(lucent SHARED src/mod.cpp)
@@ -27,4 +37,4 @@ set_target_properties(lucent PROPERTIES
 target_include_directories(lucent PRIVATE src)
 target_compile_options(lucent PRIVATE -Wall -Wextra -Werror -fexceptions)
 target_link_options(lucent PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384)
-target_link_libraries(lucent PRIVATE preloader EGL GLESv3 log dl)
+target_link_libraries(lucent PRIVATE "${_lucent_preloader}" EGL GLESv3 log dl)

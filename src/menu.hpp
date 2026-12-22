@@ -39,7 +39,7 @@ inline std::vector<pl::modmenu::ConfigEntry> exposureEntries(const Config& c){
  using T=pl::modmenu::ConfigType;
  return {
   {"exposureEnabled","Enable auto exposure",T::Toggle,c.exposureEnabled?"true":"false","","",""},
-  {"exposureMode","Exposure mode (0 off, 1 in-game, 2 always)",T::SliderInt,std::to_string(c.exposureMode),"0","3","exposureEnabled"},
+  {"exposureMode","Exposure mode (0 off, 1 on, 2 always on)",T::SliderInt,std::to_string(c.exposureMode),"0","2","exposureEnabled"},
   {"exposureStrength","Exposure strength",T::SliderFloat,std::to_string(c.exposureStrength),"0","2","exposureEnabled"},
   {"adaptationUp","Adapt to dark speed",T::SliderFloat,std::to_string(c.adaptationUp),"0.1","10","exposureEnabled"},
   {"adaptationDown","Adapt to light speed",T::SliderFloat,std::to_string(c.adaptationDown),"0.1","10","exposureEnabled"},
@@ -49,7 +49,6 @@ inline std::vector<pl::modmenu::ConfigEntry> exposureEntries(const Config& c){
   {"key","Target brightness",T::SliderFloat,std::to_string(c.key),"0.05","0.6","exposureEnabled"},
   {"metering","Center metering",T::SliderFloat,std::to_string(c.metering),"0","1","exposureEnabled"},
   {"highlightRoll","Highlight roll-off",T::SliderFloat,std::to_string(c.highlightRoll),"0","1","exposureEnabled"},
-  {"worldMin","In-game detection threshold (0 = auto)",T::SliderInt,std::to_string(c.worldMin),"0","400","exposureEnabled"},
   {"resetDefaults","Reset exposure defaults (toggle on)",T::Toggle,"false","","",""},
  };
 }

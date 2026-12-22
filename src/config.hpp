@@ -65,7 +65,9 @@ inline bool parseConfig(std::string_view in,Config& result){
    if(key!=name)return;
    bit=mask;
    std::string s(val);char* end=nullptr;long v=std::strtol(s.c_str(),&end,10);
-   if(end!=s.c_str()+s.size()||v<lo||v>hi){bit=0;return;}
+   if(end!=s.c_str()+s.size()){bit=0;return;}
+   if(v<lo) v=lo;
+   if(v>hi) v=hi;
    dest=static_cast<int>(v);
   };
   flag("lookEnabled",c.lookEnabled,1ULL<<0);flag("exposureEnabled",c.exposureEnabled,1ULL<<1);flag("godrays",c.godrays,1ULL<<2);
@@ -84,7 +86,7 @@ inline bool parseConfig(std::string_view in,Config& result){
   number("adaptationDown",.1f,10.f,[&](float v){c.adaptationDown=v;},1ULL<<28);number("exposureComp",-2.f,2.f,[&](float v){c.exposureComp=v;},1ULL<<29);
   number("minEv",-4.f,0.f,[&](float v){c.minEv=v;},1ULL<<30);number("maxEv",0.f,4.f,[&](float v){c.maxEv=v;},1ULL<<31);
   number("key",.05f,.6f,[&](float v){c.key=v;},1ULL<<32);number("metering",0,1,[&](float v){c.metering=v;},1ULL<<33);
-  number("highlightRoll",0,1,[&](float v){c.highlightRoll=v;},1ULL<<34);integer("exposureMode",0,3,c.exposureMode,1ULL<<35);
+  number("highlightRoll",0,1,[&](float v){c.highlightRoll=v;},1ULL<<34);integer("exposureMode",0,2,c.exposureMode,1ULL<<35);
   integer("worldMin",0,400,c.worldMin,1ULL<<36);
   if(!bit)return false;
   if(seen&bit)return false;
@@ -121,11 +123,26 @@ inline bool writeConfig(const std::filesystem::path& path,const Config& c){
  {std::ofstream f(tmp,std::ios::binary|std::ios::trunc);f<<configJson(c);f.flush();if(!f)return false;}
  std::filesystem::rename(tmp,path,ec);return !ec;
 }
+inline void resetLook(Config& c){
+ const Config d;
+ c.lookEnabled=d.lookEnabled;
+ c.godrays=d.godrays; c.depthOcclusion=d.depthOcclusion; c.bloom=d.bloom; c.fog=d.fog; c.lookTint=d.lookTint;
+ c.intensity=d.intensity; c.threshold=d.threshold; c.rayLength=d.rayLength; c.decay=d.decay; c.rayScale=d.rayScale; c.samples=d.samples;
+ c.bloomIntensity=d.bloomIntensity; c.bloomThreshold=d.bloomThreshold; c.bloomRadius=d.bloomRadius;
+ c.fogDensity=d.fogDensity; c.fogR=d.fogR; c.fogG=d.fogG; c.fogB=d.fogB;
+ c.contrast=d.contrast; c.saturation=d.saturation; c.temperature=d.temperature;
+ c.tintR=d.tintR; c.tintG=d.tintG; c.tintB=d.tintB;
+}
+inline void resetExposure(Config& c){
+ const Config d;
+ c.exposureEnabled=d.exposureEnabled;
+ c.exposureStrength=d.exposureStrength; c.adaptationUp=d.adaptationUp; c.adaptationDown=d.adaptationDown; c.exposureComp=d.exposureComp;
+ c.minEv=d.minEv; c.maxEv=d.maxEv; c.key=d.key; c.metering=d.metering; c.highlightRoll=d.highlightRoll;
+ c.exposureMode=d.exposureMode; c.worldMin=d.worldMin;
+}
 inline bool applySetting(Config& c,std::string_view key,std::string_view value){
- if(key=="resetDefaults"){
-  if(value!="true"&&value!="1")return false;
-  c=Config{};return true;
- }
+ // resetDefaults is handled by mod.cpp with module context (module-specific reset).
+ if(key=="resetDefaults") return false;
  std::string full="{\""+std::string(key)+"\":"+std::string(value)+"}";
  Config next;
  if(!parseConfig(full,next))return false;

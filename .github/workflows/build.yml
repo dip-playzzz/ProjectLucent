@@ -1,70 +1,112 @@
-name: Lucent Android Build
+name: Build Lucent
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
-  android:
+  build-android-arm64:
     runs-on: ubuntu-24.04
-
+    env:
+      ANDROID_API: 28
+      PRELOADER_TAG: "0.2.3"
+      PRELOADER_SHA: "92a5b2d49724ff76e66378b7b753373054fd7301"
     steps:
       - name: Checkout Lucent
         uses: actions/checkout@v4
+        with:
+          path: lucent
 
-      - name: Checkout Preloader 0.2.3
+      - name: Checkout Preloader Android (pinned)
         uses: actions/checkout@v4
         with:
           repository: LiteLDev/preloader-android
-          ref: 0.2.3
+          ref: ${{ env.PRELOADER_TAG }}
           path: preloader-android
 
-      - name: Install build dependencies
+      - name: Verify pinned Preloader tag
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build binutils python3
+          set -euo pipefail
+          cd preloader-android
+          test "$(git rev-parse HEAD)" = "${PRELOADER_SHA}"
 
-      - name: Set up Android NDK
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
-        id: ndk
+        id: setup-ndk
         with:
           ndk-version: r28c
+          add-to-path: false
 
-      - name: Configure
+      - name: Install build tools
         run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build python3
+
+      - name: Build Preloader Android 0.2.3 (arm64-v8a)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          cmake -S preloader-android -B build-preloader -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-28 \
-            -DPRELOADER_ANDROID_ROOT="$GITHUB_WORKSPACE/preloader-android"
+            -DANDROID_PLATFORM=android-${ANDROID_API} \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-preloader --target preloader -j
+          test -f build-preloader/libpreloader.so
 
-      - name: Build
-        run: cmake --build build --parallel 2
-
-      - name: Verify native library
+      - name: Build Lucent (arm64-v8a)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
-          test -f build/liblucent.so
-          file build/liblucent.so
-          readelf -h build/liblucent.so
-          readelf -d build/liblucent.so
-          readelf --dyn-syms -W build/liblucent.so | grep PLGetModRegistration
+          set -euo pipefail
+          cmake -S lucent -B build-lucent -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-${ANDROID_API} \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPRELOADER_ANDROID_ROOT="$GITHUB_WORKSPACE/build-preloader"
+          cmake --build build-lucent --target lucent -j
+          test -f build-lucent/liblucent.so
+
+      - name: Validate ELF
+        run: |
+          set -euo pipefail
+          file build-lucent/liblucent.so
+          readelf -h build-lucent/liblucent.so | grep -E 'Class:|Machine:|Type:'
+          readelf -h build-lucent/liblucent.so | grep 'ELF64'
+          readelf -h build-lucent/liblucent.so | grep 'AArch64'
+          readelf -h build-lucent/liblucent.so | grep 'Shared object'
+          readelf --dyn-syms -W build-lucent/liblucent.so | grep ' PLGetModRegistration'
+          if readelf --dyn-syms -W build-lucent/liblucent.so | grep -E 'setConfigSchemaJson|clearConfigSchema'; then
+            echo "Unsupported Preloader schema symbols found" >&2
+            exit 1
+          fi
 
       - name: Package
         run: |
-          mkdir -p dist
-          python3 scripts/package.py dist
-          ls -lh dist/
-          sha256sum dist/*
+          set -euo pipefail
+          mkdir -p lucent/build
+          cp build-lucent/liblucent.so lucent/build/liblucent.so
+          python3 lucent/scripts/package.py lucent/dist
+          test -f lucent/dist/Lucent.levipack
+          test -f lucent/dist/Lucent.mcmod
 
-      - name: Upload packages
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Lucent-v1.0.0-Android-ARM64
-          path: dist/*
+          name: Lucent-android-arm64
+          path: |
+            build-lucent/liblucent.so
+            lucent/dist/Lucent.levipack
+            lucent/dist/Lucent.mcmod
           if-no-files-found: error

@@ -3,7 +3,7 @@
   "name": "Lucent",
   "author": "dip-playzzz",
   "description": "Customisable sun/moon rays, bloom, fog, sky tint, color grading and an optional auto-exposure module.",
-  "version": "1.0.0",
+  "version": "1.0.4",
   "entry": "liblucent.so",
   "minecraft_versions": ["1.26.71"]
 }

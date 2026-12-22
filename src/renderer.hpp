@@ -68,27 +68,89 @@ void main(){vec2 px=direction/vec2(textureSize(scene,0));vec3 c=texture(scene,uv
 )GLSL";
 // Final pass: sun/moon rays + bloom + screen-space fog blend + tint/temperature/contrast/saturation/exposure.
 inline constexpr const char* finalShader=R"GLSL(#version 300 es
-precision highp float;in vec2 uv;out vec4 frag;
-uniform sampler2D scene,rays,bloomTex;uniform float intensity,bloomIntensity,fogDensity,contrast,saturation,temperature,exposure,tintOn,highlightRoll;uniform vec3 fogColor,tint;
+precision highp float;
+in vec2 uv;
+out vec4 frag;
+uniform sampler2D scene,rays,bloomTex;
+uniform float intensity,bloomIntensity,fogDensity,contrast,saturation,temperature,exposure,tintOn,highlightRoll;
+uniform vec3 fogColor,tint;
 vec3 grade(vec3 c){
- vec3 warm=vec3(1.12,1.0,.88),cool=vec3(.90,.99,1.15);vec3 temp=mix(cool,warm,temperature*.5+.5);c*=mix(vec3(1.),temp,abs(temperature));
- c=mix(vec3(1.),tint,tintOn*abs(tint.r-1.)+tintOn*abs(tint.g-1.)+tintOn*abs(tint.b-1.));
- vec3 lin=max(c,0.)*exposure;float t=mix(4.,1.,clamp(highlightRoll,0.,1.));vec3 over=max(lin-t,0.);vec3 shoulder=vec3(t)+(max(1.-t,.0001))*(1.-exp(-over/max(1.-t,.0001)));lin=mix(lin,shoulder,step(vec3(t),lin));
- c=pow(clamp(lin,0.,1.),vec3(1./2.2));
- c=(c-.5)*contrast+.5;float l=dot(c,vec3(.2126,.7152,.0722));return clamp(mix(vec3(l),c,saturation),0.,1.);
+ // Temperature (neutral at 0).
+ vec3 warm=vec3(1.12,1.0,0.88);
+ vec3 cool=vec3(0.90,0.99,1.15);
+ vec3 temp=mix(cool,warm,clamp(temperature*0.5+0.5,0.0,1.0));
+ c*=mix(vec3(1.0),temp,clamp(abs(temperature),0.0,1.0));
+
+ // Ambient tint is multiplicative; neutral when tintOn==0 or tint==1,1,1.
+ c*=mix(vec3(1.0),max(tint,vec3(0.0)),clamp(tintOn,0.0,1.0));
+
+ // Exposure in linear-ish space. At neutral (exposure==1, highlightRoll==0) this is identity for 0..1.
+ vec3 lin=pow(max(c,vec3(0.0)),vec3(2.2))*max(exposure,0.0);
+ float hr=clamp(highlightRoll,0.0,1.0);
+ if(hr>0.0001){
+  float t=mix(4.0,1.0,hr);
+  vec3 over=max(lin-vec3(t),vec3(0.0));
+  float denom=max(1.0-t,0.0001);
+  vec3 shoulder=vec3(t)+denom*(1.0-exp(-over/denom));
+  lin=mix(lin,shoulder,step(vec3(t),lin));
+ }
+ c=pow(clamp(lin,vec3(0.0),vec3(1.0)),vec3(1.0/2.2));
+
+ // Contrast/saturation (neutral at 1.0).
+ c=(c-0.5)*contrast+0.5;
+ float l=dot(c,vec3(0.2126,0.7152,0.0722));
+ c=mix(vec3(l),c,saturation);
+ return clamp(c,0.0,1.0);
 }
-void main(){vec4 c=texture(scene,uv);vec3 glow=texture(rays,uv).rgb*intensity*(1.-c.rgb)+texture(bloomTex,uv).rgb*bloomIntensity;
- vec3 col=c.rgb+glow;float fog=clamp(fogDensity*(1.15-.35*dot(col,vec3(.2126,.7152,.0722))),0.,.85);col=mix(col,fogColor,fog);
- frag=vec4(grade(col),c.a);
+void main(){
+ vec4 sceneColor=texture(scene,uv);
+ vec3 col=clamp(sceneColor.rgb,0.0,1.0);
+ vec3 glow=texture(rays,uv).rgb*max(intensity,0.0)*(1.0-col)+texture(bloomTex,uv).rgb*max(bloomIntensity,0.0);
+ col=clamp(col+glow,0.0,1.0);
+ float fogAmount=clamp(fogDensity*(1.15-0.35*dot(col,vec3(0.2126,0.7152,0.0722))),0.0,0.85);
+ col=mix(col,clamp(fogColor,vec3(0.0),vec3(1.0)),fogAmount);
+ frag=vec4(grade(col),sceneColor.a);
 }
 )GLSL";
 inline GLuint shader(GLenum type,const char* source){GLuint s=glCreateShader(type);if(!s)return 0;glShaderSource(s,1,&source,nullptr);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);if(!ok){char m[512]{};glGetShaderInfoLog(s,sizeof(m),nullptr,m);__android_log_print(ANDROID_LOG_ERROR,"Lucent","shader: %s",m);glDeleteShader(s);return 0;}return s;}
 inline GLuint program(const char* fs){GLuint v=shader(GL_VERTEX_SHADER,vertex),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);return 0;}GLuint p=glCreateProgram();if(!p){glDeleteShader(v);glDeleteShader(f);return 0;}glAttachShader(p,v);glAttachShader(p,f);glLinkProgram(p);glDeleteShader(v);glDeleteShader(f);GLint ok=0;glGetProgramiv(p,GL_LINK_STATUS,&ok);if(!ok){char m[512]{};glGetProgramInfoLog(p,sizeof(m),nullptr,m);__android_log_print(ANDROID_LOG_ERROR,"Lucent","program: %s",m);glDeleteProgram(p);return 0;}return p;}
 struct State {
- GLint draw=0,read=0,prog=0,vao=0,active=0,viewport[4]{};GLboolean masks[4]{},caps[10]{};
- static constexpr GLenum flags[]={GL_BLEND,GL_DEPTH_TEST,GL_STENCIL_TEST,GL_CULL_FACE,GL_SCISSOR_TEST,GL_RASTERIZER_DISCARD,GL_DITHER,GL_SAMPLE_ALPHA_TO_COVERAGE,GL_SAMPLE_COVERAGE,GL_POLYGON_OFFSET_FILL};
- State(){glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);glGetIntegerv(GL_CURRENT_PROGRAM,&prog);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);glGetIntegerv(GL_ACTIVE_TEXTURE,&active);glGetIntegerv(GL_VIEWPORT,viewport);glGetBooleanv(GL_COLOR_WRITEMASK,masks);for(int i=0;i<10;++i){caps[i]=glIsEnabled(flags[i]);glDisable(flags[i]);}glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);}
- ~State(){glBindFramebuffer(GL_READ_FRAMEBUFFER,0);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);glUseProgram(static_cast<GLuint>(prog));glBindVertexArray(static_cast<GLuint>(vao));glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);glColorMask(masks[0],masks[1],masks[2],masks[3]);for(int i=0;i<10;++i){if(caps[i])glEnable(flags[i]);else glDisable(flags[i]);}glActiveTexture(static_cast<GLenum>(active));}
+ GLint draw=0, read=0, prog=0, vao=0, active=0, viewport[4]{};
+ GLint tex0=0, tex1=0, tex2=0, pbo=0;
+ GLboolean masks[4]{}, caps[10]{};
+ static constexpr GLenum flags[] = {GL_BLEND, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_SCISSOR_TEST,
+                                    GL_RASTERIZER_DISCARD, GL_DITHER, GL_SAMPLE_ALPHA_TO_COVERAGE,
+                                    GL_SAMPLE_COVERAGE, GL_POLYGON_OFFSET_FILL};
+ State() {
+  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+  glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+  glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
+  glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
+  glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+  glGetIntegerv(GL_VIEWPORT, viewport);
+  glGetBooleanv(GL_COLOR_WRITEMASK, masks);
+  glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pbo);
+  glActiveTexture(GL_TEXTURE0); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
+  glActiveTexture(GL_TEXTURE1); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
+  glActiveTexture(GL_TEXTURE2); glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex2);
+  glActiveTexture(static_cast<GLenum>(active));
+  for (int i = 0; i < 10; ++i) { caps[i] = glIsEnabled(flags[i]); glDisable(flags[i]); }
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+ }
+ ~State() {
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read));
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(draw));
+  glUseProgram(static_cast<GLuint>(prog));
+  glBindVertexArray(static_cast<GLuint>(vao));
+  glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+  glColorMask(masks[0], masks[1], masks[2], masks[3]);
+  for (int i = 0; i < 10; ++i) { if (caps[i]) glEnable(flags[i]); else glDisable(flags[i]); }
+  glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(tex0));
+  glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(tex1));
+  glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(tex2));
+  glActiveTexture(static_cast<GLenum>(active));
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(pbo));
+ }
 };
 struct Target {GLuint texture=0,fbo=0;int w=0,h=0;GLenum format=0;
  void release(){if(fbo)glDeleteFramebuffers(1,&fbo);if(texture)glDeleteTextures(1,&texture);*this={};}
@@ -111,8 +173,21 @@ struct Renderer {
  Target scene,source[2],rays,bloom[2],small;DepthTarget depth;Meter meter;unsigned sourceIndex=0;bool historyValid=false,setupDone=false,failed=false;
  int lastWidth=0,lastHeight=0;double curEv=0.;bool evInit=false;double lastTime=0.;unsigned failures=0;unsigned pausedUntil=0;unsigned frame=0;bool announced=false;
  void forget(){*this={};}
- void release(){for(auto p:{locateProgram,scatterProgram,brightProgram,blurProgram,finalProgram})if(p)glDeleteProgram(p);if(vao)glDeleteVertexArrays(1,&vao);scene.release();source[0].release();source[1].release();rays.release();bloom[0].release();bloom[1].release();small.release();depth.release();meter.release();forget();}
- void clearCurrent(){if(context!=EGL_NO_CONTEXT&&eglGetCurrentContext()==context)release();}
+ void release(){
+  const EGLContext cur = eglGetCurrentContext();
+  if (context == EGL_NO_CONTEXT || cur != context) { forget(); return; }
+  for (auto p : {locateProgram, scatterProgram, brightProgram, blurProgram, finalProgram}) if (p) glDeleteProgram(p);
+  if (vao) glDeleteVertexArrays(1, &vao);
+  scene.release(); source[0].release(); source[1].release(); rays.release();
+  bloom[0].release(); bloom[1].release(); small.release(); depth.release(); meter.release();
+  forget();
+ }
+ void clearCurrent(){
+  const EGLContext cur = eglGetCurrentContext();
+  if (context != EGL_NO_CONTEXT && cur == context) release();
+  else if (context != EGL_NO_CONTEXT && cur != context) forget();
+ }
+ void onSurfaceChanged(){ historyValid = false; lastWidth = 0; lastHeight = 0; }
  static void bind(GLuint p,const char* n,int unit,GLuint t){glActiveTexture(static_cast<GLenum>(GL_TEXTURE0+unit));glBindTexture(GL_TEXTURE_2D,t);glUniform1i(glGetUniformLocation(p,n),unit);}
  static void set(GLuint p,const char* n,float v){glUniform1f(glGetUniformLocation(p,n),v);}
  bool setup(){if(failed)return false;if(setupDone)return true;locateProgram=program(locate);scatterProgram=program(scatter);brightProgram=program(bright);blurProgram=program(blur);finalProgram=program(finalShader);glGenVertexArrays(1,&vao);meter.setup();failed=!(locateProgram&&scatterProgram&&brightProgram&&blurProgram&&finalProgram&&vao);setupDone=!failed;return setupDone;}
@@ -134,13 +209,50 @@ struct Renderer {
   glBindFramebuffer(GL_READ_FRAMEBUFFER,scene.fbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,bloom[0].fbo);glViewport(0,0,bw,bh);glUseProgram(brightProgram);bind(brightProgram,"scene",0,scene.texture);set(brightProgram,"threshold",c.bloomThreshold);glDrawArrays(GL_TRIANGLES,0,3);
   glBindFramebuffer(GL_READ_FRAMEBUFFER,bloom[0].fbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,bloom[1].fbo);glUseProgram(blurProgram);bind(blurProgram,"scene",0,bloom[0].texture);glUniform2f(glGetUniformLocation(blurProgram,"direction"),c.bloomRadius,0.f);glDrawArrays(GL_TRIANGLES,0,3);
   glBindFramebuffer(GL_READ_FRAMEBUFFER,bloom[1].fbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,bloom[0].fbo);bind(blurProgram,"scene",0,bloom[1].texture);glUniform2f(glGetUniformLocation(blurProgram,"direction"),0.f,c.bloomRadius);glDrawArrays(GL_TRIANGLES,0,3);
-  glBindFramebuffer(GL_READ_FRAMEBUFFER,scene.fbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,small.fbo);glViewport(0,0,Meter::kW,Meter::kH);meter.start(small.fbo);
-  timespec ts{};clock_gettime(CLOCK_MONOTONIC,&ts);double now=ts.tv_sec+ts.tv_nsec*1e-9;double dt=lastTime>0?now-lastTime:.016;lastTime=now;dt=std::clamp(dt,.001,.25);
-  double target=0.;if(c.exposureMode>0&&c.exposureEnabled&&meter.read(c,target)){double ev=target*c.exposureStrength+c.exposureComp;ev=std::clamp<double>(ev,c.minEv,c.maxEv);if(!evInit){curEv=ev;evInit=true;}else{double rate=ev>curEv?c.adaptationUp:c.adaptationDown;curEv+=(ev-curEv)*(1.-std::exp(-rate*dt));}}
-  else if(!c.exposureEnabled||c.exposureMode==0){evInit=false;}
+
+  // Downsample scene to small target for exposure metering, then async-read it.
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, scene.fbo);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, small.fbo);
+  glBlitFramebuffer(0, 0, width, height, 0, 0, Meter::kW, Meter::kH, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, small.fbo);
+  meter.start(small.fbo);
+
+  timespec ts{}; clock_gettime(CLOCK_MONOTONIC, &ts);
+  double now = ts.tv_sec + ts.tv_nsec * 1e-9;
+  double dt = lastTime > 0 ? (now - lastTime) : (1.0 / 60.0);
+  lastTime = now;
+  dt = std::clamp(dt, 0.001, 0.25);
+  const bool exposureOn = c.exposureEnabled && c.exposureMode > 0;
+  if (exposureOn) {
+   double target = 0.0;
+   if (meter.read(c, target)) {
+    double ev = target * c.exposureStrength + c.exposureComp;
+    ev = std::clamp<double>(ev, c.minEv, c.maxEv);
+    if (!evInit) { curEv = ev; evInit = true; }
+    else {
+     double rate = ev > curEv ? c.adaptationUp : c.adaptationDown;
+     curEv += (ev - curEv) * (1.0 - std::exp(-rate * dt));
+    }
+   }
+  } else {
+   evInit = false;
+   curEv = 0.0;
+  }
+
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);glViewport(0,0,width,height);glUseProgram(finalProgram);bind(finalProgram,"scene",0,scene.texture);bind(finalProgram,"rays",1,rays.texture);bind(finalProgram,"bloomTex",2,bloom[0].texture);
-  set(finalProgram,"intensity",c.godrays?c.intensity:0.f);set(finalProgram,"bloomIntensity",c.bloom?c.bloomIntensity:0.f);set(finalProgram,"fogDensity",c.fog?c.fogDensity:0.f);set(finalProgram,"fogR",c.fogR);set(finalProgram,"fogG",c.fogG);set(finalProgram,"fogB",c.fogB);set(finalProgram,"contrast",c.contrast);set(finalProgram,"saturation",c.saturation);set(finalProgram,"temperature",c.temperature);set(finalProgram,"tintR",c.tintR);set(finalProgram,"tintG",c.tintG);set(finalProgram,"tintB",c.tintB);set(finalProgram,"tintOn",c.lookTint?1.f:0.f);set(finalProgram,"exposure",static_cast<float>(std::exp2(curEv)));set(finalProgram,"highlightRoll",c.highlightRoll);
-  glUniform3f(glGetUniformLocation(finalProgram,"fogColor"),c.fogR,c.fogG,c.fogB);glUniform3f(glGetUniformLocation(finalProgram,"tint"),c.tintR,c.tintG,c.tintB);glDrawArrays(GL_TRIANGLES,0,3);
+  const bool lookOn = c.lookEnabled;
+  set(finalProgram,"intensity",(lookOn && c.godrays) ? c.intensity : 0.f);
+  set(finalProgram,"bloomIntensity",(lookOn && c.bloom) ? c.bloomIntensity : 0.f);
+  set(finalProgram,"fogDensity",(lookOn && c.fog) ? c.fogDensity : 0.f);
+  set(finalProgram,"contrast",lookOn ? c.contrast : 1.0f);
+  set(finalProgram,"saturation",lookOn ? c.saturation : 1.0f);
+  set(finalProgram,"temperature",lookOn ? c.temperature : 0.0f);
+  set(finalProgram,"tintOn",(lookOn && c.lookTint) ? 1.f : 0.f);
+  set(finalProgram,"exposure",exposureOn ? static_cast<float>(std::exp2(curEv)) : 1.0f);
+  set(finalProgram,"highlightRoll",exposureOn ? c.highlightRoll : 0.0f);
+  glUniform3f(glGetUniformLocation(finalProgram,"fogColor"), c.fogR, c.fogG, c.fogB);
+  glUniform3f(glGetUniformLocation(finalProgram,"tint"), c.tintR, c.tintG, c.tintB);
+  glDrawArrays(GL_TRIANGLES,0,3);
   GLenum err=glGetError();while(glGetError()!=0){}if(err!=0){if(++failures>=5){failures=0;pausedUntil=frame+600;log("GLES errors; visual passes paused");}}else failures=0;
   if(!announced){log("Lucent GLES3 passes active (god rays/bloom/fog/grade/exposure)");announced=true;}
  }
