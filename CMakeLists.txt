@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Lucent VERSION 1.0.4 LANGUAGES CXX)
+project(Lucent VERSION 1.0.5 LANGUAGES CXX)
 
 if(NOT ANDROID OR NOT CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
   message(FATAL_ERROR "Use Android NDK r28c, arm64-v8a")
@@ -12,7 +12,9 @@ set(_lucent_preloader "")
 if(PRELOADER_LIB AND EXISTS "${PRELOADER_LIB}")
   set(_lucent_preloader "${PRELOADER_LIB}")
 elseif(PRELOADER_ANDROID_ROOT)
-  find_library(_lucent_preloader
+  unset(_lucent_preloader_found CACHE)
+  set(_lucent_preloader_found "_lucent_preloader_found-NOTFOUND")
+  find_library(_lucent_preloader_found
     NAMES preloader
     PATHS
       "${PRELOADER_ANDROID_ROOT}"
@@ -22,6 +24,9 @@ elseif(PRELOADER_ANDROID_ROOT)
       "${PRELOADER_ANDROID_ROOT}/build/intermediates/stripped_native_libs/release/out/lib/arm64-v8a"
     NO_DEFAULT_PATH
   )
+  if(_lucent_preloader_found)
+    set(_lucent_preloader "${_lucent_preloader_found}")
+  endif()
 endif()
 
 if(NOT _lucent_preloader OR NOT EXISTS "${_lucent_preloader}")

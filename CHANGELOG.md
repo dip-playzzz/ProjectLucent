@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.5
+- CMake fix: use a separate `find_library` result variable (`_lucent_preloader_found`) and clear it before searching so `PRELOADER_ANDROID_ROOT` discovery is not skipped; preserves `PRELOADER_LIB` and ARM64/fatal-error behavior.
+
 ## 1.0.4
 - Moved config persistence off EGL swap/render callbacks into a dedicated async background worker (no disk I/O in render callbacks).
 - Hardened persistence state: serialized writes, latest-snapshot wins, no main config mutex held during disk I/O, failed writes retained for retry, worker shutdown on unload.

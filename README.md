@@ -2,7 +2,7 @@
 
 Cinematic, customisable visual module for Minecraft Bedrock 1.26.71 Android ARM64 (LeviLauncher / LeviLaunchroid). Lucent adds configurable sun/moon rays, bloom/glow, screen-space fog blend, ambient tint, contrast/saturation/temperature, and a separate auto-exposure module.
 
-**Version:** 1.0.4 (Minecraft target: 1.26.71)
+**Version:** 1.0.5 (Minecraft target: 1.26.71)
 
 ## Features / modules
 - **Lucent - Look:** depth-assisted screen-space sun/moon rays, bloom, fog color/density blend, ambient tint, contrast, saturation, temperature.
