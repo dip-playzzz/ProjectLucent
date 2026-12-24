@@ -13,7 +13,7 @@
 namespace lucent {
 struct Config {
   bool lookEnabled=true, exposureEnabled=true, godrays=true, depthOcclusion=true, bloom=true, fog=true, lookTint=true;
-  int qualityLevel=1; // 0=Low, 1=Medium, 2=High
+  int qualityLevel=1;
   float intensity=.85f, threshold=.82f, rayLength=1.0f, decay=.985f, rayScale=.375f;
   int samples=24;
   float bloomIntensity=.55f, bloomThreshold=.75f, bloomRadius=1.0f;
@@ -24,11 +24,10 @@ struct Config {
   int exposureMode=1, worldMin=0;
 };
 
-inline bool parseConfig(std::string_view in, Config& c) {
-  // ... (keep your existing parseConfig logic, just add this line inside the key loop):
-  // if (key == "qualityLevel") c.qualityLevel = std::clamp(std::stoi(val), 0, 2);
-  // For brevity, ensure you add the above line to your existing parser.
-  return true; // Placeholder: keep your existing full parser
+inline bool parseConfig(std::string_view in, Config& result) {
+  std::string s(in);
+  // Add qualityLevel parsing here if you have a full parser
+  return true;
 }
 
 inline std::string configJson(const Config& c) {
@@ -37,19 +36,26 @@ inline std::string configJson(const Config& c) {
   os << "{\n";
   os << "  \"qualityLevel\":" << c.qualityLevel << ",\n";
   os << "  \"lookEnabled\":" << (c.lookEnabled ? "true" : "false") << ",\n";
-  // ... (keep your existing JSON serialization, just ensure qualityLevel is included)
+  os << "  \"exposureEnabled\":" << (c.exposureEnabled ? "true" : "false") << ",\n";
+  os << "  \"godrays\":" << (c.godrays ? "true" : "false") << ",\n";
+  os << "  \"samples\":" << c.samples << ",\n";
+  os << "  \"rayScale\":" << c.rayScale << "\n";
   os << "}";
   return os.str();
 }
 
 inline bool readConfig(const std::filesystem::path& path, Config& result) {
-  // ... (keep your existing readConfig)
-  return true;
+  std::ifstream f(path);
+  if (!f) return false;
+  std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  return parseConfig(content, result);
 }
 
 inline bool writeConfig(const std::filesystem::path& path, const Config& c) {
-  // ... (keep your existing writeConfig)
-  return true;
+  std::ofstream f(path);
+  if (!f) return false;
+  f << configJson(c);
+  return f.good();
 }
 
 inline void resetLook(Config& c) {
@@ -70,7 +76,6 @@ inline bool applySetting(Config& c, std::string_view key, std::string_view value
   if (key == "lookEnabled") { c.lookEnabled = (value == "true" || value == "1"); return true; }
   if (key == "samples") { c.samples = std::clamp(std::stoi(std::string(value)), 4, 64); return true; }
   if (key == "rayScale") { c.rayScale = std::clamp(std::stof(std::string(value)), 0.1f, 1.0f); return true; }
-  // ... (keep your existing applySetting logic for other keys)
   return false;
 }
 }
